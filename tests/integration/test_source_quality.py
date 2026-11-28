@@ -136,15 +136,18 @@ async def test_real_reports_and_expiry_do_not_create_new_timestamps(
     """A32/D97: unchanged reports renew freshness and timer/reload never do."""
     now = START
     scheduled = {}
+    evaluations = {}
     cancelled = []
 
     def track(hass_arg, action, deadline):
         assert hass_arg is hass
-        scheduled[deadline] = action
+        timers = scheduled if action.__name__ == "async_expire" else evaluations
+        timers[deadline] = action
 
         def cancel():
-            scheduled.pop(deadline)
-            cancelled.append(action)
+            timers.pop(deadline)
+            if timers is scheduled:
+                cancelled.append(action)
 
         return cancel
 
@@ -212,6 +215,8 @@ async def test_real_reports_and_expiry_do_not_create_new_timestamps(
     assert runtime.source_quality.temperatures[indoor_id].issue is ReadingIssue.STALE
     assert runtime.source_quality.temperatures[indoor_id].ha_reported_at == START
     assert scheduled == {}
+    await hass.async_block_till_done()
+    assert len(evaluations) == 1
 
     persisted = runtime.state_snapshot
     assert await hass.config_entries.async_reload(entry.entry_id)
@@ -219,6 +224,7 @@ async def test_real_reports_and_expiry_do_not_create_new_timestamps(
     assert entry.runtime_data.source_quality == runtime.source_quality
     assert entry.runtime_data.state_snapshot == persisted
     assert scheduled == {}
+    assert len(evaluations) == 1
     assert source_service_calls == []
 
 
@@ -300,18 +306,23 @@ async def test_rename_identity_and_unload_remove_old_observers(
     data = entry_data(co=True)
     data["source_bindings"][0]["entity_registry_id"] = item.id
     timers = []
-    active = {"changed": set(), "reported": set(), "expiry": set()}
+    active = {"changed": set(), "reported": set(), "expiry": set(), "evaluation": set()}
 
     def capture(name, helper):
         def subscribe(hass_arg, arg, other):
             cancel = helper(hass_arg, arg, other)
             marker = object()
-            active[name].add(marker)
+            kind = (
+                "evaluation"
+                if name == "expiry" and arg.__name__ == "evaluate"
+                else name
+            )
+            active[kind].add(marker)
             if name == "expiry":
                 timers.append((arg, other))
 
             def unsubscribe():
-                active[name].remove(marker)
+                active[kind].remove(marker)
                 cancel()
 
             return unsubscribe
@@ -374,6 +385,7 @@ async def test_rename_identity_and_unload_remove_old_observers(
             "changed": 1,
             "reported": 1,
             "expiry": 1,
+            "evaluation": 1,
         }
     last = entry.runtime_data
     last_snapshot = last.source_quality

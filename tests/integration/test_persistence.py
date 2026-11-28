@@ -236,6 +236,7 @@ async def test_loaded_runtime_publishes_persisted_target_and_mode_atomically(
     entry = make_entry(co=True)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
     runtime = entry.runtime_data
 
     target = await runtime.state_store.async_set_zone_target(
@@ -259,10 +260,15 @@ async def test_loaded_runtime_publishes_persisted_target_and_mode_atomically(
     assert runtime.state_snapshot is control
     assert runtime.state_store.snapshot is control
     assert runtime.co.mode is ModuleMode.CONTROL
+    # I07 may persist its own memory after a successful settings publication.
+    await hass.async_block_till_done()
+    settled = runtime.state_snapshot
+    assert settled.settings == control.settings
+    assert settled.settings_revision == control.settings_revision
 
     set_temperature(hass, "sensor.living_temperature", "20.5")
     await hass.async_block_till_done()
-    assert runtime.state_snapshot is control
+    assert runtime.state_snapshot is settled
     assert runtime.co.mode is ModuleMode.CONTROL
     assert runtime.state_snapshot.settings.targets_by_zone[UUID(ZONE_ID)] == Decimal(
         "22.0"
@@ -270,7 +276,7 @@ async def test_loaded_runtime_publishes_persisted_target_and_mode_atomically(
     persisted = await StateStore(hass, entry.entry_id).async_load_or_initialize(
         runtime.config, initialized=True
     )
-    assert persisted == control
+    assert persisted == settled
     assert source_service_calls == []
 
 
@@ -289,6 +295,7 @@ async def test_loaded_runtime_keeps_previous_snapshot_when_settings_save_fails(
     entry = make_entry(co=True)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
     runtime = entry.runtime_data
     before = runtime.state_snapshot
 
