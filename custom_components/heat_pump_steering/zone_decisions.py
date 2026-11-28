@@ -97,6 +97,7 @@ class ZoneMemory:
     growth_blocked: bool = False
     warning_active: bool = False
     evaluated_at: datetime | None = None
+    source_identity: tuple[str, ...] = ()
 
     def after_restart(self) -> ZoneMemory:
         """Retain accrued progress but never bridge an observation gap."""
@@ -125,6 +126,7 @@ class ZoneInput:
     enabled: bool = True
     drop_reference: float | None = None
     drop_reference_ready: bool = True
+    source_identity: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,7 +181,9 @@ def evaluate_zone(
             previous.after_restart(),
         )
     changed = previous.target is not None and (
-        previous.target != data.target or previous.source_ids != data.source_ids
+        previous.target != data.target
+        or previous.source_ids != data.source_ids
+        or previous.source_identity != data.source_identity
     )
     memory = previous
     if changed:
@@ -351,6 +355,7 @@ def evaluate_zone(
         request=request,
         target=data.target,
         source_ids=data.source_ids,
+        source_identity=data.source_identity,
         lost_since=lost_since,
         closed_at=closed_at,
         overheat=overheat,

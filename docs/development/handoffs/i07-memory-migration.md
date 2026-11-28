@@ -16,6 +16,9 @@ ConfigEntry pozostaje w wersji 4.
 
 Pamięć ma jeden rekord na trwały UUID strefy.
 Rekord zawiera żądanie, cel, tożsamości źródeł, terminy i ograniczony postęp warunków.
+Pole `source_identity` zachowuje stabilny skrót kanonicznych tożsamości bindingów.
+Wymiana czujnika przy zachowanym UUID źródła zeruje zależny postęp temperatury.
+Zmiana nazwy encji z zachowaną tożsamością rejestru nie zeruje tego postępu.
 Rekord zawiera również aktywną blokadę wzrostu CO i ostrzeżenie nieskutecznego zamknięcia.
 Nie zawiera historii temperatur, tasków ani callbacków.
 

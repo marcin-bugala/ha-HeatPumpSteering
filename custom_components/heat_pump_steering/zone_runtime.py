@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from types import MappingProxyType
@@ -17,6 +19,21 @@ from .persistence import PersistenceError, SettingsRevisionError
 from .zone_decisions import ZoneDecision, ZoneInput, ZoneMemory, evaluate_zone
 
 EVALUATION_INTERVAL = timedelta(minutes=5)
+
+
+def source_identity(
+    runtime: HeatPumpSteeringRuntime, source_ids: tuple[UUID, ...]
+) -> tuple[str, ...]:
+    """Hash canonical history identities, preserving registry-bound renames."""
+    sources = runtime.config.sources_by_id
+    return tuple(
+        hashlib.sha256(
+            json.dumps(
+                sources[key].history_identity, ensure_ascii=True, separators=(",", ":")
+            ).encode("utf-8")
+        ).hexdigest()
+        for key in source_ids
+    )
 
 
 class ZoneDecisionRuntime:
@@ -90,6 +107,9 @@ class ZoneDecisionRuntime:
                         comfort=windows.comfort.value,
                         trend=windows.trend,
                         source_ids=measurement.source_ids,
+                        source_identity=source_identity(
+                            self.runtime, measurement.source_ids
+                        ),
                         has_outputs=bool(zone.valve_output_ids),
                         enabled=zone.enabled and co.enabled,
                         drop_reference=drop_reference.value,

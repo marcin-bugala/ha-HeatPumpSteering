@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from uuid import UUID
 
 from custom_components.heat_pump_steering.history import (
@@ -12,11 +13,13 @@ from custom_components.heat_pump_steering.history import (
 from custom_components.heat_pump_steering.models import parse_config
 from custom_components.heat_pump_steering.source_quality import Reading
 from custom_components.heat_pump_steering.zone_decisions import (
+    ConditionProgress,
     ZoneInput,
     ZoneMemory,
     ZoneRequest,
     evaluate_zone,
 )
+from custom_components.heat_pump_steering.zone_runtime import source_identity
 
 from .conftest import ZONE_ID, ZONE_SOURCE_ID, entry_data
 
@@ -157,3 +160,51 @@ def test_unavailable_drop_reference_pauses_existing_confirmation():
     returned = evaluate_zone(data(), missing.memory, now=START + timedelta(minutes=30))
     assert "drop_reference_unavailable" in missing.reasons
     assert returned.memory.underheat.elapsed == timedelta(minutes=10)
+
+
+def test_source_replacement_with_same_uuid_resets_progress_but_rename_preserves_it():
+    config = parse_config(entry_data(co=True))
+    binding = config.sources_by_id[SOURCE]
+
+    def fingerprint(registry_id, entity_id):
+        replaced = replace(binding, entity_registry_id=registry_id, entity_id=entity_id)
+        changed_config = replace(
+            config,
+            source_bindings=tuple(
+                replaced if item.source_id == SOURCE else item
+                for item in config.source_bindings
+            ),
+        )
+        return source_identity(SimpleNamespace(config=changed_config), (SOURCE,))
+
+    old = fingerprint("registry-old", "sensor.original")
+    renamed = fingerprint("registry-old", "sensor.renamed")
+    replacement = fingerprint("registry-new", "sensor.original")
+    assert old == renamed
+    assert old != replacement
+    previous = ZoneMemory(
+        request=ZoneRequest.CLOSE,
+        target=21.0,
+        source_ids=(SOURCE,),
+        source_identity=old,
+        drop_latched=True,
+        underheat=ConditionProgress(timedelta(minutes=20), START),
+        evaluated_at=START,
+        closed_at=START - timedelta(minutes=10),
+    )
+    changed = evaluate_zone(
+        data(source_identity=replacement, confirmed_closed_at=previous.closed_at),
+        previous,
+        now=START + timedelta(minutes=1),
+    )
+    same = evaluate_zone(
+        data(source_identity=renamed, confirmed_closed_at=previous.closed_at),
+        previous,
+        now=START + timedelta(minutes=1),
+    )
+    assert changed.request is ZoneRequest.CLOSE
+    assert changed.memory.closed_at == previous.closed_at
+    assert changed.memory.underheat.elapsed == timedelta()
+    assert not changed.memory.drop_latched
+    assert same.memory.underheat.elapsed == timedelta(minutes=21)
+    assert same.memory.drop_latched

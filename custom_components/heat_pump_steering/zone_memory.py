@@ -12,7 +12,15 @@ from .zone_decisions import ConditionProgress, ZoneMemory, ZoneRequest
 _TIMES = ("lost_since", "closed_at", "evaluated_at")
 _PROGRESS = ("underheat", "overheat", "release", "warning")
 _FLAGS = ("drop_latched", "growth_blocked", "warning_active")
-_KEYS = {"request", "target", "source_ids", *_TIMES, *_PROGRESS, *_FLAGS}
+_KEYS = {
+    "request",
+    "target",
+    "source_ids",
+    "source_identity",
+    *_TIMES,
+    *_PROGRESS,
+    *_FLAGS,
+}
 
 
 def _time(value: object) -> datetime | None:
@@ -31,6 +39,7 @@ def memory_to_json(memory: ZoneMemory) -> dict:
         "request": memory.request.value if memory.request is not None else None,
         "target": memory.target,
         "source_ids": [str(value) for value in memory.source_ids],
+        "source_identity": list(memory.source_identity),
         **{name: getattr(memory, name) for name in _FLAGS},
         **{
             name: value.isoformat() if (value := getattr(memory, name)) else None
@@ -64,6 +73,11 @@ def memory_from_json(value: object) -> ZoneMemory:
     source_ids = tuple(UUID(source) for source in sources)
     if len(set(source_ids)) != len(source_ids):
         raise ValueError("duplicate zone memory sources")
+    identity = value["source_identity"]
+    if not isinstance(identity, list) or not all(
+        isinstance(item, str) for item in identity
+    ):
+        raise ValueError("invalid zone source identity")
     if any(type(value[name]) is not bool for name in _FLAGS):
         raise ValueError("invalid zone memory flags")
     progress = {}
@@ -86,6 +100,7 @@ def memory_from_json(value: object) -> ZoneMemory:
         request=ZoneRequest(value["request"]) if value["request"] is not None else None,
         target=target,
         source_ids=source_ids,
+        source_identity=tuple(identity),
         **progress,
         **{name: value[name] for name in _FLAGS},
         **{name: _time(value[name]) for name in _TIMES},
