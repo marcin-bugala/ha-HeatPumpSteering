@@ -6,6 +6,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+import pytest
 from homeassistant.core import HomeAssistant
 
 import custom_components.heat_pump_steering as integration
@@ -17,6 +18,24 @@ from .conftest import ZONE_ID, ZONE_SOURCE_ID
 START = datetime(2026, 11, 26, 12, tzinfo=UTC)
 ZONE = UUID(ZONE_ID)
 SOURCE = UUID(ZONE_SOURCE_ID)
+
+
+@pytest.fixture(autouse=True)
+def controlled_timer(monkeypatch):
+    """Use one clock boundary for freshness and zone decision deadlines."""
+    timers = []
+
+    def schedule(_hass, callback, at):
+        timer = {"callback": callback, "at": at, "cancelled": False}
+        timers.append(timer)
+
+        def cancel():
+            timer["cancelled"] = True
+
+        return cancel
+
+    monkeypatch.setattr(integration, "async_track_point_in_utc_time", schedule)
+    return timers
 
 
 def ready_window(hass, runtime, now, value="20"):
@@ -37,6 +56,7 @@ async def test_loaded_decisions_target_change_restart_and_unload(
     ready_sources,
     source_service_calls,
     monkeypatch,
+    controlled_timer,
 ) -> None:
     """A11/A42 and D96 retain durable decisions across setup, never replay services."""
     now = START
@@ -54,6 +74,15 @@ async def test_loaded_decisions_target_change_restart_and_unload(
     assert "trend_unavailable" in runtime.zone_decisions.decisions[ZONE].reasons
     saved = dict(runtime.state_snapshot.zone_memory)[ZONE]
     assert saved.request is ZoneRequest.OPEN
+    next_cycle = next(
+        timer
+        for timer in controlled_timer
+        if not timer["cancelled"] and timer["at"] == now + timedelta(minutes=5)
+    )
+    now += timedelta(minutes=5)
+    next_cycle["callback"](now)
+    await hass.async_block_till_done()
+    assert runtime.zone_decisions.decisions[ZONE].memory.evaluated_at == now
     await runtime.state_store.async_set_zone_target(
         runtime.config,
         ZONE,

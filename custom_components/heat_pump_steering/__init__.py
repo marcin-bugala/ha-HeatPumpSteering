@@ -149,7 +149,9 @@ async def async_setup_entry(
         ownership_conflicts=entry_conflicts(hass, entry),
     )
     if history is not None:
-        runtime.zone_decisions = ZoneDecisionRuntime(hass, runtime)
+        runtime.zone_decisions = ZoneDecisionRuntime(
+            hass, runtime, async_track_point_in_utc_time
+        )
     inherited = set()
     previous = consume_history_reload(entry)
     if (

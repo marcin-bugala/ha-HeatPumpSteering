@@ -11,7 +11,6 @@ from types import MappingProxyType
 from uuid import UUID
 
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.util import dt as dt_util
 
 from .models import HeatPumpSteeringRuntime
@@ -39,9 +38,17 @@ def source_identity(
 class ZoneDecisionRuntime:
     """Coalesce telemetry, serialize evaluation and publish only durable results."""
 
-    def __init__(self, hass: HomeAssistant, runtime: HeatPumpSteeringRuntime) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        runtime: HeatPumpSteeringRuntime,
+        track_point: Callable[
+            [HomeAssistant, Callable[[datetime], None], datetime], Callable[[], None]
+        ],
+    ) -> None:
         self.hass = hass
         self.runtime = runtime
+        self._track_point = track_point
         self.decisions: MappingProxyType[UUID, ZoneDecision] = MappingProxyType({})
         self.error: str | None = None
         self._memory = {
@@ -165,7 +172,7 @@ class ZoneDecisionRuntime:
                 self._cancel = None
                 self.refresh(force=True)
 
-        self._cancel = async_track_point_in_utc_time(self.hass, evaluate, at)
+        self._cancel = self._track_point(self.hass, evaluate, at)
 
     @callback
     def stop(self) -> None:
