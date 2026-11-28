@@ -113,7 +113,8 @@ async def test_unload_during_evaluation_cancels_publication(
     monkeypatch,
 ) -> None:
     """A blocked save cannot publish decisions into an unloaded runtime."""
-    monkeypatch.setattr(integration.dt_util, "utcnow", lambda: START)
+    now = START
+    monkeypatch.setattr(integration.dt_util, "utcnow", lambda: now)
     entry = make_entry(co=True)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -129,8 +130,9 @@ async def test_unload_during_evaluation_cancels_publication(
         raise AssertionError("unload must cancel the evaluation")
 
     monkeypatch.setattr(runtime.state_store, "_async_save", blocked)
+    now += timedelta(minutes=1)
     runtime.zone_decisions.refresh(force=True)
-    await entered.wait()
+    await asyncio.wait_for(entered.wait(), timeout=1)
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert runtime.zone_decisions.decisions is previous
     assert not runtime.tasks

@@ -59,7 +59,8 @@ class ZoneDecisionRuntime:
             self._revision += 1
             self._again = True
             if self._task is None:
-                self._task = self.hass.async_create_task(self._run())
+                # Do not let an eager coroutine finish before _task owns it.
+                self._task = self.hass.async_create_task(self._run(), eager_start=False)
                 self.runtime.tasks.add(self._task)
                 self._task.add_done_callback(self.runtime.tasks.discard)
 

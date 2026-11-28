@@ -54,3 +54,15 @@ Priorytet strefy nie zmienia lokalnych progów ani celu.
 Ważony błąd i nastawa CO pozostają w I08/I09.
 Wiarygodny stan zaworu pozostaje jawnym wejściem.
 Żądanie strefy nie dowodzi wykonania ani fizycznego położenia zaworu.
+
+## Jakość odniesienia nagłego spadku
+
+Ochrona porównuje pomiar bieżący z historią dokładnie tego samego zestawu źródeł.
+Ta referencja używa funkcji i długości okna komfortu.
+Standardowe okno komfortu dla CO pozostaje osobnym wynikiem.
+Referencja wymaga co najmniej 80% poprawnego pokrycia i świeżego bieżącego pomiaru.
+Niegotowa referencja daje jawną przyczynę `drop_reference_unavailable`.
+Wtedy kod wstrzymuje istniejące potwierdzenie spadku.
+Kod nie może rozpoznać nowego spadku bez wiarygodnego odniesienia.
+Zwykłe progi mogą nadal wyznaczyć żądanie otwarcia.
+Nie oznaczamy pełnego A15 jako sprawdzonego podczas tej niepewności.

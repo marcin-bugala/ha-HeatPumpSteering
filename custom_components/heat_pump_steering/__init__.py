@@ -150,7 +150,6 @@ async def async_setup_entry(
     )
     if history is not None:
         runtime.zone_decisions = ZoneDecisionRuntime(hass, runtime)
-        runtime.unsubscribers.append(runtime.zone_decisions.stop)
     inherited = set()
     previous = consume_history_reload(entry)
     if (
@@ -278,6 +277,8 @@ async def async_setup_entry(
 
     @callback
     def async_stop_observation() -> None:
+        if runtime.zone_decisions is not None:
+            runtime.zone_decisions.stop()
         unsubscribe_changed()
         unsubscribe_reported()
         if cancel_expiry is not None:

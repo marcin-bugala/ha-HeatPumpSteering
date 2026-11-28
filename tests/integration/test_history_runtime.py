@@ -187,7 +187,11 @@ async def test_unload_cancels_rebuild_without_cancelling_recorder(
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     runtime = entry.runtime_data
-    task = next(iter(runtime.tasks))
+    task = next(
+        task
+        for task in runtime.tasks
+        if task.get_name() == "Rebuild heat pump temperature history"
+    )
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert task.cancelled()
